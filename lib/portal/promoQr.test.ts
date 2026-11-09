@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildPromoQrPayload,
   buildPromoQrUrl,
   isQrSafePromoCode,
   PROMO_QR_CODE_RE,
@@ -23,4 +24,11 @@ test("promo QR URLs normalize the code and remove trailing origin slashes", () =
     buildPromoQrUrl(" summer-25 ", "https://example.com///"),
     "https://example.com/p/SUMMER-25",
   );
+});
+
+test("promo QR payload is the bare code when short alphanumeric, else PROMO: prefixed", () => {
+  assert.equal(buildPromoQrPayload(" coach "), "COACH");
+  assert.equal(buildPromoQrPayload("ABCDEF123456"), "ABCDEF123456");
+  assert.equal(buildPromoQrPayload("summer-25"), "PROMO:SUMMER-25");
+  assert.equal(buildPromoQrPayload("ABCDEFGHIJKLM"), "PROMO:ABCDEFGHIJKLM");
 });

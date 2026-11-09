@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { FiCheck, FiCopy, FiDownload, FiShare2 } from "react-icons/fi";
 import QRCode from "react-qr-code";
 import { formatMoney } from "../../../lib/portal/currency";
-import { buildPromoQrUrl } from "../../../lib/portal/promoQr";
+import { buildPromoQrPayload, buildPromoQrUrl } from "../../../lib/portal/promoQr";
 import type { PromoCode } from "../../../types/portal";
 import type { Currency } from "../../../types/strapi";
 
@@ -232,7 +232,7 @@ export function PromoQrModal({
               lineHeight="0"
             >
               <QRCode
-                value={url}
+                value={buildPromoQrPayload(promo.code)}
                 level="M"
                 size={256}
                 style={{ height: "auto", maxWidth: "100%", width: "100%" }}

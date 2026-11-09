@@ -14,7 +14,7 @@ import { FiCheck, FiCopy, FiSun } from "react-icons/fi";
 import QRCode from "react-qr-code";
 import { Header } from "../../components/home/Header";
 import {
-  buildPromoQrUrl,
+  buildPromoQrPayload,
   isQrSafePromoCode,
 } from "../../lib/portal/promoQr";
 
@@ -25,7 +25,6 @@ type PromoCodePageProps = {
 export default function PromoCodePage({ code }: PromoCodePageProps) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const url = buildPromoQrUrl(code);
 
   const copyCode = async () => {
     try {
@@ -79,7 +78,7 @@ export default function PromoCodePage({ code }: PromoCodePageProps) {
               boxShadow="0 24px 70px rgba(0,0,0,0.36)"
             >
               <QRCode
-                value={url}
+                value={buildPromoQrPayload(code)}
                 level="M"
                 size={256}
                 style={{ height: "auto", maxWidth: "100%", width: "100%" }}
