@@ -32,3 +32,10 @@ test("client day counts use the admin's complete-day calculation and color thres
   assert.equal(remaining?.label, "23 days left");
   assert.equal(remaining?.color, "green");
 });
+
+test("exempt machines show unrestricted access even when unpaid or not enrolled", () => {
+  for (const sub of [machine({ restrictions_enabled: false, stripe_status: "past_due" }), machine({ restrictions_enabled: false, subscription_id: null, plan_configured: false })]) {
+    assert.equal(machinePlanRenewal(sub).label, "Unrestricted access");
+    assert.equal(configuredMachinePlans([sub]).length, 1);
+  }
+});

@@ -3,6 +3,8 @@ import { withSupportPortalApi } from "../../../lib/admin/access";
 import { isSameOriginRequest } from "../../../lib/admin/http";
 import { getPortalSessionFromApiRequest } from "../../../lib/portal/auth";
 import { requestStrapiRestAsService } from "../../../services/server/strapiClient";
+import { applyBillingRestrictionSettings } from "../../../lib/portal/subscriptionPolicy";
+import type { ClientBilling } from "../../../types/billing";
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -15,16 +17,17 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!session || session.access !== "client" || !session.client.id) return res.status(401).json({ error: "unauthorized" });
   const base = `/api/client-billing/${session.client.id}`;
   try {
-    if (req.method === "GET") return res.status(200).json(await requestStrapiRestAsService(base));
+    if (req.method === "GET") return res.status(200).json(applyBillingRestrictionSettings(await requestStrapiRestAsService<ClientBilling>(base)));
     const action = req.body?.action;
     if (!["checkout", "portal", "sync"].includes(action)) return res.status(400).json({ error: "invalid_billing_action" });
     const machineId = req.body?.machineId;
     if (action === "checkout" && (!Number.isSafeInteger(machineId) || !session.machines.some((m) => String(m.id) === String(machineId)))) {
       return res.status(403).json({ error: "machine_access_denied" });
     }
-    return res.status(200).json(await requestStrapiRestAsService(`${base}/${action}`, {
+    const result = await requestStrapiRestAsService(`${base}/${action}`, {
       method: "POST", body: JSON.stringify(action === "checkout" ? { machine_id: machineId } : {}),
-    }));
+    });
+    return res.status(200).json(action === "sync" ? applyBillingRestrictionSettings(result) : result);
   } catch (error) {
     const caught = error as { status?: number; response?: { error?: { message?: string } } };
     const status = caught.status && caught.status >= 400 && caught.status < 500 ? caught.status : 502;

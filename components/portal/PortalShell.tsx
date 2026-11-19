@@ -20,6 +20,7 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { NextSeo } from "next-seo";
+import { subscriptionBillingWarning } from "../../lib/portal/subscriptionPolicy";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -95,9 +96,8 @@ export function PortalShell({
         const response = await fetch("/api/portal/billing", { cache: "no-store" });
         if (!response.ok) return;
         const data = await response.json();
-        const colors = (data.subscriptions || []).map((sub: { notification_color?: string }) => sub.notification_color);
         if (alive) setAccountInvoiceCount((data.account_charges || []).filter((charge: { outstanding_cents: number }) => charge.outstanding_cents > 0).length);
-        if (alive) setBillingWarning(colors.includes("red") ? "red" : colors.includes("orange") ? "orange" : null);
+        if (alive) setBillingWarning(subscriptionBillingWarning({ ...data, subscriptions: data.subscriptions || [] }));
       } catch { /* Billing warnings must not prevent portal access. */ }
     };
     void refresh();

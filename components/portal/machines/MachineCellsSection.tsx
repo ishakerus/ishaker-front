@@ -211,7 +211,7 @@ export function MachineCellsSection({
     if (!cell.productId) return [];
     const product = productsById.get(cell.productId);
     if (!product)
-      return [`Container ${cell.position}: product is not in this library.`];
+      return [`Container ${cell.position}: the assigned product could not be loaded. Refresh the page or choose another product.`];
     const problems = getProductAssignmentProblems(product);
     if (product.product_type && product.product_type !== cell.cellCategory) {
       problems.push({

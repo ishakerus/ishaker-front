@@ -1,10 +1,11 @@
 import type { BillingSubscription } from "../../types/billing";
 
 export function configuredMachinePlans(subscriptions: BillingSubscription[]) {
-  return subscriptions.filter((sub) => sub.plan_configured ?? Boolean(sub.subscription_id || sub.access_source === "admin"));
+  return subscriptions.filter((sub) => sub.restrictions_enabled === false || (sub.plan_configured ?? Boolean(sub.subscription_id || sub.access_source === "admin")));
 }
 
 export function machinePlanRenewal(sub: BillingSubscription) {
+  if (sub.restrictions_enabled === false) return { label: "Unrestricted access", color: "green", description: "Your administrator has disabled subscription restrictions and expiry notices for this machine." };
   if (sub.stripe_resume_at) return { label: "Renewal scheduled", color: "blue", description: `Renewal will resume ${new Date(sub.stripe_resume_at).toLocaleString()}. Existing invoices remain payable.` };
   if (sub.stripe_status === "scheduled") return { label: "Scheduled", color: "blue", description: `The plan starts ${sub.starts_at ? new Date(sub.starts_at).toLocaleString() : "on its scheduled date"}.` };
   if (sub.stripe_cancel_at_period_end) return { label: "Renewal canceled", color: "orange", description: "Future renewal is canceled. Existing paid access keeps its paid-through date, and invoices already issued remain payable." };

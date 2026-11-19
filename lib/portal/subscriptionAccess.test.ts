@@ -29,3 +29,9 @@ test("restrictions can be disabled without disabling the existing billing plan",
   assert.equal(shouldEnforceSubscriptionRestrictions({ subscription_billing_enabled: true }), true);
   assert.equal(shouldEnforceSubscriptionRestrictions({ subscription_billing_enabled: false, subscription_restrictions_enabled: true }), false);
 });
+
+test("library creation is scoped separately from changes affecting every machine", () => {
+  assert.deepEqual(subscriptionWriteTarget("POST", "/api/portal/product-lines", {}), { kind: "library" });
+  assert.deepEqual(subscriptionWriteTarget("POST", "/api/portal/product-lines/editor", {}), { kind: "library" });
+  assert.deepEqual(subscriptionWriteTarget("PUT", "/api/portal/nayax-settings", {}), { kind: "fleet" });
+});

@@ -58,6 +58,7 @@ export type TranslationSet = {
 
 export type Machine = {
   id: string | number;
+  subscription_restrictions_enabled?: boolean | null;
   has_door_lock?: boolean | null;
   free_mode?: boolean | null;
   free_mode_minutes?: number | string | null;

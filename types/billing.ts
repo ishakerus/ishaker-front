@@ -16,6 +16,7 @@ export type BillingInvoice = {
 
 export type BillingSubscription = {
   machine_id: number;
+  restrictions_enabled?: boolean;
   machine_title: string | null;
   machine_serial_number?: string | null;
   plan_configured?: boolean;

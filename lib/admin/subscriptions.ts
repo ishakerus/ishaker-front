@@ -10,6 +10,7 @@ export type AdminSubscriptionClient = {
   users_permissions_users?: Array<{ id: string | number; username?: string; email?: string }>;
   machines?: Array<{
     id: string | number;
+    subscription_restrictions_enabled?: boolean | null;
     nickname?: string | null;
     title?: string | null;
     serial_number?: string | null;
@@ -122,6 +123,10 @@ export function filterSubscriptionMachines(rows: ReturnType<typeof subscriptionM
 
 
 export type AdminSubscriptionMachine = NonNullable<AdminSubscriptionClient["machines"]>[number];
+
+export function machineRestrictionsEnabled(client: Pick<AdminSubscriptionClient, "subscription_billing_enabled" | "subscription_restrictions_enabled">, machine: Pick<AdminSubscriptionMachine, "subscription_restrictions_enabled">) {
+  return client.subscription_billing_enabled === true && client.subscription_restrictions_enabled !== false && machine.subscription_restrictions_enabled !== false;
+}
 
 export function subscriptionSearchResults(clients: AdminSubscriptionClient[], unassignedMachines: AdminSubscriptionMachine[], query: string) {
   const search = query.trim().toLowerCase();

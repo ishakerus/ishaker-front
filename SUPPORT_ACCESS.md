@@ -37,6 +37,23 @@ Support sign-ins, cabinet entry/exit and dashboard/cabinet mutation attempts/res
 
 ## Validation and deployment
 
+Machine details (`/admin/machines/:id`) and the client's subscription page both
+offer **Remove all subscription restrictions**. This grants that machine full
+portal access despite unpaid invoices, canceled renewal, or expired paid access,
+and suppresses its subscription expiry warnings and reminders. **Restore
+subscription restrictions** returns it to the account's access rules. Both
+actions use the signed-in support operator, verify the machine's client, and
+remain audited. Existing Stripe plans, invoices, balances, and paid dates are
+preserved. Deploy the machine access field and subscription billing utility in
+Strapi before the frontend.
+
+Container product choices include the client's products and products already
+assigned to that client's machines. A machine transferred between accounts can
+therefore retain its assignments; this does not grant edit access to the original
+product owner's records. Products created by the current client are included in
+the machine catalog on its next normal sync. Container assignments still control
+which loaded products the machine sells.
+
 Run `npm test`, `npx tsc --noEmit`, and `npm run build` in `front`; run `npm test` in `strapi`. Browser verification covers sign-in, machine-click entry, visible support identity, exit and logout. API integration covers permitted machine edits, forbidden operations, and cross-origin rejection.
 
 Deploy the backend support role, Support audit API and bootstrap hook before the frontend. Configure the frontend session secret before deploying the updated frontend. The test account is `artur.support`; its password is supplied privately, never committed.

@@ -14,6 +14,7 @@ import { AdminHeader } from "../../../components/admin/AdminHeader";
 import { MachineReadinessPanel } from "../../../components/admin/MachineReadinessPanel";
 import { MachineDoorUnlockPanel } from "../../../components/admin/MachineDoorUnlockPanel";
 import { MachineField } from "../../../components/admin/MachineField";
+import { MachineSubscriptionAccessPanel } from "../../../components/admin/MachineSubscriptionAccessPanel";
 import { MachineFreeMode } from "../../../components/machines/MachineFreeMode";
 import { requireAdminSession } from "../../../lib/admin/auth";
 import { getMachinePatchVersion } from "../../../lib/admin/machinePatch";
@@ -30,6 +31,9 @@ export default function AdminMachineReadinessPage({
   readinessReferenceTime,
 }: AdminMachineReadinessPageProps) {
   const [readinessNow, setReadinessNow] = useState(readinessReferenceTime);
+  const [accessMachine, setAccessMachine] = useState(machine);
+
+  useEffect(() => setAccessMachine(machine), [machine]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setReadinessNow(Date.now()), 60_000);
@@ -73,6 +77,15 @@ export default function AdminMachineReadinessPage({
           </HStack>
 
           <VStack spacing="5" align="stretch">
+            <Box>
+              <Text color="acid.300" fontWeight="800" mb="3">Subscription access</Text>
+              <MachineSubscriptionAccessPanel
+                machine={accessMachine}
+                client={accessMachine.client}
+                onSaved={(enabled) => setAccessMachine((current) => ({ ...current, subscription_restrictions_enabled: enabled }))}
+              />
+            </Box>
+
             <MachineReadinessPanel
               readiness={machine.readiness}
               now={readinessNow}

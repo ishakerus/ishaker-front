@@ -77,7 +77,7 @@ async function assignAddon(
         return Response.json({ jwt: "test-token" });
       if (url.pathname === "/api/products") {
         assert.equal(
-          url.searchParams.get("filters[author][client][id][$eq]"),
+          url.searchParams.get("filters[$or][0][author][client][id][$eq]"),
           "1",
         );
         assert.equal(url.searchParams.get("fields[3]"), "is_dependent");

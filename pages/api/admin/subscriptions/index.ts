@@ -19,6 +19,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     "populate[users_permissions_users][fields][0]": "username", "populate[users_permissions_users][fields][1]": "email",
     "populate[machines][fields][0]": "title", "populate[machines][fields][1]": "serial_number",
     "populate[machines][fields][2]": "nickname",
+    "populate[machines][fields][3]": "subscription_restrictions_enabled",
     "populate[machines][populate][machine_type][fields][0]": "name",
     "populate[machines][populate][machine_type][fields][1]": "subscription_monthly_price_cents",
     "populate[machines][populate][subscription][fields][0]": "ends_at",

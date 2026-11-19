@@ -9,9 +9,10 @@ import NextLink from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useState } from "react";
 import { AdminShell } from "../../components/admin";
-import { subscriptionSearchResults, type AdminSubscriptionMachine, subscriptionClientHref, subscriptionMachineSummary, filterSubscriptionMachines, type SubscriptionMachineFilter, clientOptionLabel, localDateTimeValue, subscriptionStartShortcut, type SubscriptionStartShortcut, type AdminSubscriptionClient } from "../../lib/admin/subscriptions";
+import { machineRestrictionsEnabled, subscriptionSearchResults, type AdminSubscriptionMachine, subscriptionClientHref, subscriptionMachineSummary, filterSubscriptionMachines, type SubscriptionMachineFilter, clientOptionLabel, localDateTimeValue, subscriptionStartShortcut, type SubscriptionStartShortcut, type AdminSubscriptionClient } from "../../lib/admin/subscriptions";
 import { SubscriptionBadge, SubscriptionPaymentBadge, subscriptionStatusDescription } from "./SubscriptionBadge";
 import { useCustomDialog } from "../../components/shared/CustomDialog";
+import { MachineSubscriptionAccessPanel } from "./MachineSubscriptionAccessPanel";
 
 const formatDate = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : "Not set";
 type PlanAction = "start" | "cancel" | "resume" | "sync";
@@ -50,7 +51,7 @@ function SubscriptionOverview({ clients, loading }: { clients: AdminSubscription
           <LinkOverlay as={NextLink} href={subscriptionClientHref(client.id)} fontWeight="semibold" display="block" mt="4">{clientOptionLabel(client)} →</LinkOverlay>
           {until ? <Text fontSize="sm" mt="3">{client.subscription_billing_enabled && client.subscription_access_until ? "Access until" : "Paid until"}: {formatDate(until)}</Text> : <Text fontSize="sm" mt="3">{state === "scheduled" ? machine.subscription?.stripe_resume_at ? `Resumes: ${formatDate(machine.subscription.stripe_resume_at)}` : `Starts: ${formatDate(machine.subscription?.starts_at)}` : state === "not_activated" ? "No activated subscription plan" : "No paid-through date"}</Text>}
           <SubscriptionPaymentBadge mt="2" subscription={machine.subscription} until={until} accessOverride={Boolean(client.subscription_billing_enabled && client.subscription_access_until)} now={now} />
-          <Text fontSize="xs" color="bg.300" mt="3">Restrictions {client.subscription_billing_enabled && client.subscription_restrictions_enabled !== false ? "on" : "off"}</Text>
+          <Text fontSize="xs" color="bg.300" mt="3">Restrictions {machineRestrictionsEnabled(client, machine) ? "on" : "off"}</Text>
         </LinkBox>)}
       </SimpleGrid>}
   </Box>;
@@ -86,7 +87,7 @@ function ClientSelector({ clients, unassignedMachines, value, onNavigate, disabl
   </Box>;
 }
 
-function MachinePlanRow({ machine, enabled, busy, action }: { machine: Machine; enabled: boolean; busy: boolean; action: (action: PlanAction, machineId?: number, priceCents?: number, startsAt?: string | null) => Promise<boolean> }) {
+function MachinePlanRow({ machine, client, enabled, busy, action }: { machine: Machine; client: AdminSubscriptionClient; enabled: boolean; busy: boolean; action: (action: PlanAction, machineId?: number, priceCents?: number, startsAt?: string | null) => Promise<boolean> }) {
   const { showConfirm } = useCustomDialog();
   const currentPrice = machine.subscription?.stripe_resume_price_cents ?? machine.subscription?.monthly_price_cents ?? machine.machine_type?.subscription_monthly_price_cents ?? 0;
   const [price, setPrice] = useState((currentPrice / 100).toFixed(2));
@@ -127,6 +128,13 @@ function MachinePlanRow({ machine, enabled, busy, action }: { machine: Machine; 
     <Td><SubscriptionBadge colorScheme={sub?.stripe_cancel_at_period_end ? "orange" : exists ? "green" : "gray"} description={resumeScheduled ? `Renewal will automatically resume ${formatDate(sub?.stripe_resume_at)} at the selected price.` : sub?.stripe_cancel_at_period_end ? `Automatic renewal is canceled. Any already-paid access keeps its original end date${sub?.ends_at ? `: ${formatDate(sub.ends_at)}` : ""}.` : subscriptionStatusDescription(sub?.stripe_status)}>{resumeScheduled ? "Renewal scheduled" : sub?.stripe_cancel_at_period_end ? "Renewal canceled" : sub?.stripe_status || "Not started"}</SubscriptionBadge><Box mt="2"><SubscriptionPaymentBadge subscription={sub} now={now} /></Box>{resumeScheduled ? <Text fontSize="xs" mt="2">Resumes: {formatDate(sub?.stripe_resume_at)}</Text> : null}{scheduled ? <Text fontSize="xs" mt="2">Starts: {formatDate(sub?.starts_at)}</Text> : null}</Td>
     <Td>{formatDate(sub?.ends_at)}</Td>
     <Td>{formatDate(sub?.stripe_current_period_end)}</Td>
+    <Td>
+      <VStack align="start" spacing="2">
+        <SubscriptionBadge colorScheme={machineRestrictionsEnabled(client, machine) ? "orange" : "green"} description={machineRestrictionsEnabled(client, machine) ? "This machine follows the account's subscription access rules." : "Full portal access. Subscription expiry notices and reminders are disabled."}>
+          {machineRestrictionsEnabled(client, machine) ? "Subscription rules" : "Unrestricted access"}
+        </SubscriptionBadge>
+      </VStack>
+    </Td>
     <Td><VStack align="stretch" spacing="2">
       {!exists ? <Button size="sm" isDisabled={!enabled || busy || !validPrice} onClick={() => openPlanDialog("start")}>Start plan</Button> : <>
         <Button size="sm" variant="outline" colorScheme={sub?.stripe_cancel_at_period_end && !resumeScheduled ? "green" : "red"} isDisabled={!enabled || busy || (!resumeScheduled && sub?.stripe_cancel_at_period_end && !validPrice)} onClick={() => { if (!resumeScheduled && sub?.stripe_cancel_at_period_end) openPlanDialog("resume"); else void cancelPlan(); }}>{resumeScheduled ? "Cancel scheduled renewal" : scheduled ? "Cancel scheduled plan" : sub?.stripe_cancel_at_period_end ? "Resume renewal" : "Cancel renewal"}</Button>
@@ -210,6 +218,13 @@ export default function AdminSubscriptionsPage() {
     } catch (caught) { const message = caught instanceof Error ? caught.message : "The plan action failed."; setError(message); toast({ title: "Plan action failed", description: message, status: "error" }); return false; }
     finally { setPlanBusy(false); }
   };
+  const machineAccessSaved = (clientId: string | number, machineId: string | number, enabled: boolean) => {
+    setClients((current) => current.map((client) => String(client.id) === String(clientId) ? {
+      ...client, machines: client.machines?.map((machine) => String(machine.id) === String(machineId) ? {
+        ...machine, subscription_restrictions_enabled: enabled,
+      } : machine),
+    } : client));
+  };
   const stripeEnabled = Boolean(selected?.status === "client" && stripeConfig);
 
   return <AdminShell title={selected ? `${selected.company} · Subscriptions` : "Subscriptions"}>
@@ -223,11 +238,18 @@ export default function AdminSubscriptionsPage() {
     {!selectedId ? <SubscriptionOverview clients={clients} loading={loading} /> : null}
     {selectedId && !loading && !error && !selected ? <Alert status="warning" borderRadius="lg"><AlertIcon />Client not found. Choose another client above.</Alert> : null}
     {selectedId && loading ? <Skeleton height="280px" borderRadius="xl" /> : null}
+    {selected?.machines?.length ? <Box mt="6" mb="6">
+      <Heading size="md" mb="2">Machine access restrictions</Heading>
+      <Text color="bg.300" fontSize="sm" mb="4">Remove subscription restrictions for an individual machine, including overdue or canceled plans.</Text>
+      <SimpleGrid columns={{ base: 1, lg: 2 }} spacing="4">
+        {selected.machines.map((machine) => <MachineSubscriptionAccessPanel key={`${selected.id}-${machine.id}`} machine={machine} client={selected} disabled={planBusy} onSaved={(enabled) => machineAccessSaved(selected.id, machine.id, enabled)} />)}
+      </SimpleGrid>
+    </Box> : null}
     {selected?.machines?.length ? <Box mt="6" p="6" bg="bg.900" borderRadius="xl">
       <HStack justify="space-between" mb="4"><Heading size="md">Existing subscription plans</Heading><Button size="sm" isLoading={planBusy} isDisabled={!stripeEnabled} onClick={() => void managePlan("sync")}>Refresh from Stripe</Button></HStack>
       <Text color="bg.300" fontSize="sm" mb="4">Starting a plan creates an unpaid recurring invoice on its selected start date. Canceling stops renewal at the period end. Edited prices apply when you cancel and resume renewal, or start a new plan.</Text>
-      <TableContainer><Table><Thead><Tr><Th>Machine</Th><Th>Plan price</Th><Th>Existing plan</Th><Th>Recorded paid until</Th><Th>Billing period ends</Th><Th>Manage plan</Th></Tr></Thead><Tbody>
-        {selected.machines.map((machine) => <MachinePlanRow key={machine.id} machine={machine} enabled={stripeEnabled} busy={planBusy} action={managePlan} />)}
+      <TableContainer><Table><Thead><Tr><Th>Machine</Th><Th>Plan price</Th><Th>Existing plan</Th><Th>Recorded paid until</Th><Th>Billing period ends</Th><Th>Access restrictions</Th><Th>Manage plan</Th></Tr></Thead><Tbody>
+        {selected.machines.map((machine) => <MachinePlanRow key={machine.id} machine={machine} client={selected} enabled={stripeEnabled} busy={planBusy} action={managePlan} />)}
       </Tbody></Table></TableContainer>
     </Box> : null}
     {selected ? <AdminAccountInvoices key={String(selected.id)} clientId={selected.id} clientName={selected.company} /> : null}

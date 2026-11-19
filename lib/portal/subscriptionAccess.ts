@@ -1,11 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { blockedSubscriptionMachines, canManageProductLibrary } from "./subscriptionPolicy";
+export { blockedSubscriptionMachines } from "./subscriptionPolicy";
 import type { ClientBilling } from "../../types/billing";
 import type { Client } from "../../types/strapi";
 import { requestStrapiRestAsService } from "../../services/server/strapiClient";
 import { getPortalSessionFromApiRequest, readPortalJwt } from "./auth";
 import { isSharedAdminPortalToken } from "./adminAccess";
 
-type Target = { kind: "machine" | "line" | "product" | "promo"; id: string } | { kind: "fleet" };
+type Target = { kind: "machine" | "line" | "product" | "promo"; id: string } | { kind: "fleet" | "library" };
 
 export function subscriptionWriteTarget(method: string, path: string, body: any): Target | null {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return null;
@@ -25,12 +27,9 @@ export function subscriptionWriteTarget(method: string, path: string, body: any)
     const machineId = typeof body?.machineId === "string" || typeof body?.machineId === "number" ? String(body.machineId) : "";
     return /^\d+$/.test(machineId) ? { kind: "machine", id: machineId } : { kind: "fleet" };
   }
-  if (["/api/portal/product-lines", "/api/portal/product-lines/editor", "/api/portal/nayax-settings"].includes(path)) return { kind: "fleet" };
+  if (["/api/portal/product-lines", "/api/portal/product-lines/editor"].includes(path)) return { kind: "library" };
+  if (path === "/api/portal/nayax-settings") return { kind: "fleet" };
   return null;
-}
-
-export function blockedSubscriptionMachines(billing: ClientBilling) {
-  return billing.subscriptions.filter((sub) => !["active", "orange", "red"].includes(sub.status)).map((sub) => String(sub.machine_id));
 }
 
 export function shouldEnforceSubscriptionRestrictions(client: Pick<Client, "subscription_billing_enabled" | "subscription_restrictions_enabled">) {
@@ -48,6 +47,7 @@ export async function guardSubscriptionWrite(req: NextApiRequest, res: NextApiRe
     const blocked = new Set(blockedSubscriptionMachines(billing));
     if (!blocked.size) return false;
     let affected = target.kind === "fleet" || (target.kind === "machine" && blocked.has(target.id));
+    if (target.kind === "library") affected = !canManageProductLibrary(billing);
     if (target.kind === "line" || target.kind === "product") {
       const line = target.kind === "line" ? await requestStrapiRestAsService<any>(`/api/product-lines/${target.id}?populate[0]=machines`) :
         (await requestStrapiRestAsService<any>(`/api/products/${target.id}?populate[product_line][populate][0]=machines`)).product_line;

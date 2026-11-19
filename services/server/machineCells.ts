@@ -4,8 +4,6 @@ import type {
 } from "../../types/portal";
 import { requestStrapiRestAsService } from "./strapiClient";
 
-const PAGE_SIZE = "2000";
-
 export const getMachineCells = async (
   machineId: string | number,
 ): Promise<PortalMachineCell[]> => {
@@ -81,8 +79,27 @@ export const getMachineCatalogProducts = async (
   _machineId: string | number,
   clientId: string | number,
 ): Promise<PortalCatalogProduct[]> => {
+  // A transferred machine can still hold shared templates or the previous
+  // owner's products. They remain valid assignments on this client's machines;
+  // reading them here does not grant permission to edit their source records.
+  const assignedIds = new Set<string>();
+  for (let page = 1; ; page++) {
+    const query = new URLSearchParams({
+      "filters[machine][client][id][$eq]": String(clientId),
+      "populate[product][fields][0]": "id",
+      "fields[0]": "position",
+      "sort[0]": "id:asc",
+      "pagination[pageSize]": "100",
+      "pagination[page]": String(page),
+    });
+    const cells = await requestStrapiRestAsService<PortalMachineCell[]>(`/api/machine-cells?${query}`);
+    cells.forEach((cell) => { if (cell.product) assignedIds.add(String(cell.product.id)); });
+    if (cells.length < 100) break;
+  }
   const params = new URLSearchParams();
-  params.set("filters[author][client][id][$eq]", String(clientId));
+  params.set("filters[$or][0][author][client][id][$eq]", String(clientId));
+  params.set("filters[$or][1][product_line][client][id][$eq]", String(clientId));
+  Array.from(assignedIds).forEach((id, index) => params.set(`filters[$or][2][id][$in][${index}]`, id));
   params.set("fields[0]", "name");
   params.set("fields[1]", "product_type");
   params.set("fields[2]", "isActive");
@@ -109,11 +126,14 @@ export const getMachineCatalogProducts = async (
   params.set("populate[dosage]", "*");
   params.set("populate[can_be_added_to][fields][0]", "name");
   params.set("sort[0]", "name:asc");
-  params.set("pagination[pageSize]", PAGE_SIZE);
-
-  const products = await requestStrapiRestAsService<PortalCatalogProduct[]>(
-    `/api/products?${params.toString()}`,
-  );
+  params.set("pagination[pageSize]", "100");
+  const products: PortalCatalogProduct[] = [];
+  for (let page = 1; ; page++) {
+    params.set("pagination[page]", String(page));
+    const batch = await requestStrapiRestAsService<PortalCatalogProduct[]>(`/api/products?${params}`);
+    products.push(...batch);
+    if (batch.length < 100) break;
+  }
 
   return Array.from(
     new Map(products.map((product) => [String(product.id), product])).values(),
