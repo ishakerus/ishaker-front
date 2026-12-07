@@ -19,7 +19,8 @@ const first = (value: string | string[] | undefined) =>
 const dateBoundary = (value: string, endOfDay: boolean) => {
   if (!value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`;
+    // No zone on purpose: compared against the machine's local wall clock.
+    return `${value}T${endOfDay ? "23:59:59.999" : "00:00:00"}`;
   }
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
@@ -37,8 +38,9 @@ const addSaleQuery = (
   params.set("filters[source][$in][0]", "kiosk");
   params.set("filters[source][$in][1]", "csv_harvest");
   if (machineId) params.set("filters[machine][id][$eq]", machineId);
-  if (from) params.set("filters[occurred_at][$gte]", from);
-  if (to) params.set("filters[occurred_at][$lte]", to);
+  const field = (value: string) => value.endsWith("Z") ? "occurred_at" : "occurred_at_local";
+  if (from) params.set(`filters[${field(from)}][$gte]`, from);
+  if (to) params.set(`filters[${field(to)}][$lte]`, to);
   [
     "sale_uuid", "source", "outcome", "amount", "currency_code",
     "payment_method", "product_name", "occurred_at", "occurred_at_local",

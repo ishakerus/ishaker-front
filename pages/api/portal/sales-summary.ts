@@ -35,8 +35,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
   const params = new URLSearchParams({ client: String(session.client.id), group });
   if (machineId) params.set("machine", machineId);
-  if (from) params.set("from", from);
-  if (to) params.set("to", to);
+  // Plain dates mean the machine's own calendar days; timestamps stay absolute.
+  const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (from) params.set(isDay(rawFrom) ? "from_day" : "from", isDay(rawFrom) ? rawFrom : from);
+  if (to) params.set(isDay(rawTo) ? "to_day" : "to", isDay(rawTo) ? rawTo : to);
   try {
     return res.status(200).json(await requestStrapiRestAsService<SalesSummary>(`/api/sales-summary?${params.toString()}`));
   } catch (error) {
