@@ -9,9 +9,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!requireAdminApiSession(req, res)) return;
   if (req.method !== "POST") { res.setHeader("Allow", ["POST"]); return res.status(405).json({ error: "method_not_allowed" }); }
   const id = typeof req.query.id === "string" && /^\d+$/.test(req.query.id) ? req.query.id : "";
-  const { action, machineId, priceCents, startsAt } = req.body || {};
-  if (!id || !["start", "cancel", "resume", "sync"].includes(action) ||
-      (action !== "sync" && (!Number.isSafeInteger(machineId) || machineId <= 0)) ||
+  const { action, machineId, priceCents, startsAt, invoiceId } = req.body || {};
+  if (!id || !["start", "cancel", "resume", "sync", "void_invoice"].includes(action) ||
+      (action === "void_invoice" && (typeof invoiceId !== "string" || !/^in_[A-Za-z0-9]+$/.test(invoiceId))) ||
+      (!["sync", "void_invoice"].includes(action) && (!Number.isSafeInteger(machineId) || machineId <= 0)) ||
       (["start", "resume"].includes(action) && (!Number.isSafeInteger(priceCents) || priceCents < 50))) {
     return res.status(400).json({ error: "invalid_plan_action", message: "Choose a machine and a valid plan action and price." });
   }
@@ -20,7 +21,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
   try {
     const billing = await requestStrapiRestAsService(`/api/client-billing/${id}/admin-plan`, {
-      method: "POST", body: JSON.stringify({ action, machine_id: machineId, price_cents: priceCents, starts_at: startsAt }),
+      method: "POST", body: JSON.stringify({ action, machine_id: machineId, price_cents: priceCents, starts_at: startsAt, invoice_id: invoiceId }),
     });
     return res.status(200).json({ billing });
   } catch (error) {

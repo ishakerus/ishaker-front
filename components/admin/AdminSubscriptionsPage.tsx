@@ -15,7 +15,10 @@ import { useCustomDialog } from "../../components/shared/CustomDialog";
 import { MachineSubscriptionAccessPanel } from "./MachineSubscriptionAccessPanel";
 
 const formatDate = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : "Not set";
-type PlanAction = "start" | "cancel" | "resume" | "sync";
+type PlanAction = "start" | "cancel" | "resume" | "sync" | "void_invoice";
+type PlanInvoice = { id: string; number?: string | null; subscription_id?: string | null; machine_id?: number | null; status: string; payment_status?: string | null; remaining_cents: number; total_cents: number; created_at?: string | null; due_at?: string | null; payment_url?: string | null };
+type ClientBillingSnapshot = { stripe?: { invoices?: PlanInvoice[] }; account_charges?: Array<{ invoices?: Array<{ id: string }> }>; subscriptions?: Array<{ machine_id: number; invoices?: PlanInvoice[] }> };
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 type Machine = NonNullable<AdminSubscriptionClient["machines"]>[number];
 
 const stateLabels = { expired: "Expired", unpaid: "Awaiting payment", expiring: "Expiring soon", active: "Active", scheduled: "Scheduled", not_activated: "Not activated" };
@@ -166,6 +169,58 @@ function MachinePlanRow({ machine, client, enabled, busy, action }: { machine: M
   </Tr>;
 }
 
+// Unpaid Stripe invoices of machine plans (current or previous). Voiding one forgives that debt.
+function MachinePlanInvoices({ client, refreshKey, busy, enabled, action }: { client: AdminSubscriptionClient; refreshKey: number; busy: boolean; enabled: boolean; action: (action: PlanAction, machineId?: number, priceCents?: number, startsAt?: string | null, invoiceId?: string) => Promise<boolean> }) {
+  const { showConfirm } = useCustomDialog();
+  const [invoices, setInvoices] = useState<PlanInvoice[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [machineBySub, setMachineBySub] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const response = await fetch(`/api/admin/subscriptions/${client.id}/billing`, { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || "Invoices could not be loaded.");
+        const billing: ClientBillingSnapshot = payload.billing || {};
+        const accountIds = new Set((billing.account_charges || []).flatMap((charge) => (charge.invoices || []).map((invoice) => invoice.id)));
+        const bySub: Record<string, number> = {};
+        for (const sub of billing.subscriptions || []) for (const invoice of sub.invoices || []) if (invoice.subscription_id) bySub[invoice.subscription_id] = Number(sub.machine_id);
+        if (!alive) return;
+        setMachineBySub(bySub);
+        setInvoices((billing.stripe?.invoices || []).filter((invoice) => invoice.subscription_id && !accountIds.has(invoice.id) && ["open", "uncollectible"].includes(invoice.status) && invoice.remaining_cents > 0));
+        setLoadError("");
+      } catch (caught) { if (alive) setLoadError(caught instanceof Error ? caught.message : "Invoices could not be loaded."); }
+    })();
+    return () => { alive = false; };
+  }, [client.id, refreshKey]);
+  const machineName = (invoice: PlanInvoice) => {
+    const id = invoice.machine_id ?? (invoice.subscription_id ? machineBySub[invoice.subscription_id] : undefined);
+    const machine = client.machines?.find((m) => Number(m.id) === Number(id));
+    return machine ? machine.nickname || machine.title || machine.serial_number || `Machine #${machine.id}` : id ? `Machine #${id}` : "Previous plan";
+  };
+  const voidInvoice = async (invoice: PlanInvoice) => {
+    if (!await showConfirm({ title: "Void this invoice?", message: `Void invoice ${invoice.number || invoice.id} for ${machineName(invoice)} (${usd(invoice.remaining_cents)})? The client will no longer owe it and its payment link stops working. This cannot be undone.`, confirmLabel: "Void invoice", tone: "danger" })) return;
+    await action("void_invoice", undefined, undefined, undefined, invoice.id);
+  };
+  if (loadError) return <Alert status="warning" mt="6" borderRadius="lg"><AlertIcon />{loadError}</Alert>;
+  if (!invoices?.length) return null;
+  return <Box mt="6" p="6" bg="bg.900" borderRadius="xl">
+    <Heading size="md" mb="2">Unpaid machine plan invoices</Heading>
+    <Text color="bg.300" fontSize="sm" mb="4">Open invoices of current and previous machine plans. They do not block starting a new plan. Void an invoice to cancel that debt in Stripe.</Text>
+    <TableContainer><Table size="sm"><Thead><Tr><Th>Invoice</Th><Th>Machine</Th><Th isNumeric>Amount due</Th><Th>Due</Th><Th>Status</Th><Th /></Tr></Thead><Tbody>
+      {invoices.map((invoice) => <Tr key={invoice.id}>
+        <Td>{invoice.payment_url ? <a href={invoice.payment_url} target="_blank" rel="noreferrer"><Text as="span" textDecoration="underline">{invoice.number || invoice.id}</Text></a> : invoice.number || invoice.id}<Text fontSize="xs" color="bg.300">{formatDate(invoice.created_at)}</Text></Td>
+        <Td>{machineName(invoice)}</Td>
+        <Td isNumeric>{usd(invoice.remaining_cents)}</Td>
+        <Td>{formatDate(invoice.due_at)}</Td>
+        <Td><SubscriptionBadge colorScheme={invoice.payment_status === "past_due" ? "red" : "orange"} description={invoice.payment_status === "past_due" ? "The due date has passed." : "Awaiting payment."}>{invoice.payment_status === "past_due" ? "Overdue" : "Unpaid"}</SubscriptionBadge></Td>
+        <Td><Button size="sm" variant="outline" colorScheme="red" isDisabled={!enabled || busy} onClick={() => void voidInvoice(invoice)}>Void</Button></Td>
+      </Tr>)}
+    </Tbody></Table></TableContainer>
+  </Box>;
+}
+
 export default function AdminSubscriptionsPage() {
   const router = useRouter();
   const toast = useToast();
@@ -175,6 +230,7 @@ export default function AdminSubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [planBusy, setPlanBusy] = useState(false);
+  const [invoiceRefresh, setInvoiceRefresh] = useState(0);
   const [stripeConfig, setStripeConfig] = useState<{ mode: string } | null>(null);
   const selected = clients.find((client) => String(client.id) === selectedId);
 
@@ -200,12 +256,12 @@ export default function AdminSubscriptionsPage() {
 
   useEffect(() => setError(""), [selectedId]);
 
-  const managePlan = async (action: PlanAction, machineId?: number, priceCents?: number, startsAt?: string | null) => {
+  const managePlan = async (action: PlanAction, machineId?: number, priceCents?: number, startsAt?: string | null, invoiceId?: string) => {
     if (!selected) return false;
     setPlanBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/admin/subscriptions/${selected.id}/plan`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, machineId, priceCents, startsAt }) });
+      const response = await fetch(`/api/admin/subscriptions/${selected.id}/plan`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, machineId, priceCents, startsAt, invoiceId }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || "The plan action could not be completed.");
       const refreshed = await fetch("/api/admin/subscriptions", { cache: "no-store" });
@@ -213,7 +269,8 @@ export default function AdminSubscriptionsPage() {
       if (!refreshed.ok) throw new Error("Plan updated, but the latest details could not be loaded. Refresh this page.");
       setClients(data.clients || []);
       setUnassignedMachines(data.unassignedMachines || []);
-      toast({ title: action === "sync" ? "Plans refreshed" : "Plan updated", status: "success" });
+      setInvoiceRefresh((value) => value + 1);
+      toast({ title: action === "sync" ? "Plans refreshed" : action === "void_invoice" ? "Invoice voided" : "Plan updated", status: "success" });
       return true;
     } catch (caught) { const message = caught instanceof Error ? caught.message : "The plan action failed."; setError(message); toast({ title: "Plan action failed", description: message, status: "error" }); return false; }
     finally { setPlanBusy(false); }
@@ -252,6 +309,7 @@ export default function AdminSubscriptionsPage() {
         {selected.machines.map((machine) => <MachinePlanRow key={machine.id} machine={machine} client={selected} enabled={stripeEnabled} busy={planBusy} action={managePlan} />)}
       </Tbody></Table></TableContainer>
     </Box> : null}
+    {selected?.machines?.length ? <MachinePlanInvoices key={`plan-invoices-${selected.id}`} client={selected} refreshKey={invoiceRefresh} busy={planBusy} enabled={stripeEnabled} action={managePlan} /> : null}
     {selected ? <AdminAccountInvoices key={String(selected.id)} clientId={selected.id} clientName={selected.company} /> : null}
     {selected && !selected.machines?.length ? <Text color="bg.300">No machines assigned to this client.</Text> : null}
   </AdminShell>;
