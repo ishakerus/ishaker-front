@@ -21,11 +21,11 @@ type NamedRelation = { id: number | null; name: string | null } | null;
 
 type RecentTransaction = {
   at: string;
-  country: string;
+  country: string | null;
   machine_type: string;
   serial_masked: string;
   amount: number;
-  currency: string;
+  currency: string | null;
   product_line: NamedRelation;
   taste: NamedRelation;
   brand: NamedRelation;
@@ -35,7 +35,7 @@ type RecentTransaction = {
 type FleetMachine = {
   serial_masked: string;
   machine_type: string;
-  country: string;
+  country: string | null;
   country_source: "machine" | "client" | "timezone";
   active_tastes: string[];
   active_tastes_source: "planogram" | "recent_sales";
@@ -44,7 +44,7 @@ type FleetMachine = {
   days_operating: number;
   first_sale_at: string | null;
   last_sale_at: string | null;
-  currency: string;
+  currency: string | null;
   revenue_last_week: number;
   revenue_last_month: number;
   revenue_total: number;
@@ -98,8 +98,9 @@ const COUNTRY_CODES: Record<string, string> = {
   "united states": "US",
 };
 
-function countryFlag(country = "") {
-  const normalized = country.trim();
+function countryFlag(country?: string | null) {
+  // Machines without a country come back from the feed as null
+  const normalized = (country ?? "").trim();
   const code = (
     normalized.length === 2
       ? normalized
@@ -111,11 +112,11 @@ function countryFlag(country = "") {
   );
 }
 
-function formatMoney(amount: number, currency: string) {
+function formatMoney(amount: number, currency: string | null) {
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
-      currency,
+      currency: currency || undefined,
       maximumFractionDigits: 2,
     }).format(Number(amount) || 0);
   } catch {
@@ -170,7 +171,7 @@ function RecentSaleCard({ sale }: { sale: RecentTransaction }) {
     >
       <Flex justify="space-between" align="start" gap="3">
         <HStack minW="0" spacing="2">
-          <Text fontSize="2xl" lineHeight="1" aria-label={sale.country}>
+          <Text fontSize="2xl" lineHeight="1" aria-label={sale.country || "Unknown country"}>
             {countryFlag(sale.country)}
           </Text>
           <Box minW="0">
