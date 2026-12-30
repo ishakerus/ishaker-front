@@ -57,8 +57,6 @@ export type BillingSubscription = {
 
 export type ClientBilling = {
   account_charges?: AccountCharge[];
-  /** False inside a support cabinet, where product changes are never refused. */
-  restrictions_enforced?: boolean;
   client_id: number;
   currency: string;
   as_of: string;

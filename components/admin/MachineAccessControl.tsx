@@ -12,7 +12,7 @@ type Manual = "unlimited" | "extended" | "blocked";
 const OPTIONS: Array<{ value: Manual; text: string }> = [
   { value: "unlimited", text: "No restrictions, no end date." },
   { value: "extended", text: "No restrictions for a set number of days." },
-  { value: "blocked", text: "Product changes off, no end date. Payment does not lift it." },
+  { value: "blocked", text: "New products can not be added, no end date. Payment does not lift it." },
 ];
 
 export function MachineAccessControl({ machine, onSaved }: { machine: OverviewMachine; onSaved: (machine: OverviewMachine) => void }) {
@@ -53,7 +53,7 @@ export function MachineAccessControl({ machine, onSaved }: { machine: OverviewMa
   };
   const backToAuto = async () => {
     if (!manual) return;
-    if (machine.access.auto_status === "restricted" && !await showConfirm({ title: `Return ${name} to Auto?`, message: "Payment has been missing for more than 7 days, so product changes will turn off right away.", confirmLabel: "Return to Auto", tone: "danger" })) return;
+    if (machine.access.auto_status === "restricted" && !await showConfirm({ title: `Return ${name} to Auto?`, message: "Payment has been missing for more than 7 days, so adding products will turn off right away.", confirmLabel: "Return to Auto", tone: "danger" })) return;
     await save({ mode: "auto" });
   };
 

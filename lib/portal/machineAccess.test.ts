@@ -25,7 +25,7 @@ test("only automatic problems raise an admin alert", () => {
 });
 
 test("a refused change says why and what to do", () => {
-  assert.equal(restrictionMessage("falcon", access({ status: "restricted", reason: "invoice", owed_cents: 16000, restrict_at: at(-24) }), now), "falcon is restricted: $160 is 24 days overdue. Pay the full amount in Billing to change products again.");
+  assert.equal(restrictionMessage("falcon", access({ status: "restricted", reason: "invoice", owed_cents: 16000, restrict_at: at(-24) }), now), "falcon is restricted: $160 is 24 days overdue. Pay the full amount in Billing to add or replace products again.");
   assert.match(restrictionMessage("falcon", access({ status: "restricted", reason: "expired", since: at(-30), restrict_at: at(-23) }), now), /expired on Nov 29/);
   assert.match(restrictionMessage("falcon", access({ mode: "manual", status: "blocked", owed_cents: 16000 }), now), /Contact support/);
 });

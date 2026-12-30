@@ -32,6 +32,7 @@ import { MachineInfoTile } from "./MachineInfoTile";
 import { MachineTypeIcon } from "./MachineTypeIcon";
 import { PatchDescription } from "./PatchDescription";
 import { Box3D } from "../../styles/theme/custom";
+import { useOpenCabinet } from "./useOpenCabinet";
 
 export type AdminDashboardProps = {
   machines: Machine[];
@@ -307,7 +308,7 @@ export function AdminDashboard({
     [cabinetClientIds],
   );
   const toast = useToast();
-  const [openingMachine, setOpeningMachine] = useState<string | null>(null);
+  const { opening: openingMachine, openCabinet } = useOpenCabinet();
   const [search, setSearch] = useState("");
   const [selectedPatch, setSelectedPatch] = useState<{
     version: string | null;
@@ -353,31 +354,6 @@ export function AdminDashboard({
       version,
       patch: version ? patchesById.get(version) || null : null,
     });
-  };
-
-  const openCabinet = async (machine: Machine) => {
-    setOpeningMachine(String(machine.id));
-    try {
-      const response = await fetch(
-        `/api/admin/machines/${machine.id}/cabinet`,
-        { method: "POST" },
-      );
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          payload.message || "Unable to open the client cabinet.",
-        );
-      }
-      window.location.href = payload.redirect;
-    } catch (error) {
-      toast({
-        title: (error as Error).message,
-        status: "error",
-        duration: 6000,
-        isClosable: true,
-      });
-      setOpeningMachine(null);
-    }
   };
 
   const visibleMachines = useMemo(
@@ -495,7 +471,7 @@ export function AdminDashboard({
                   isOpening={openingMachine === String(machine.id)}
                   readinessReferenceTime={readinessReferenceTime}
                   onCopySerial={copySerial}
-                  onOpenCabinet={openCabinet}
+                  onOpenCabinet={() => void openCabinet(machine.id)}
                   onShowPatch={showPatch}
                 />
               );

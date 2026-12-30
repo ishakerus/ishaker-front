@@ -84,7 +84,7 @@ export default function BillingPage({ session }: { session: PortalSession }) {
       {router.query.checkout === "success" ? <Alert status="info" mb="5" borderRadius="lg"><AlertIcon />Checkout completed. Payment is confirmed from Stripe; your payment status updates automatically.</Alert> : null}
       {router.query.checkout === "canceled" ? <Alert status="info" mb="5" borderRadius="lg"><AlertIcon />Checkout was canceled. Existing invoices remain available below.</Alert> : null}
       {billing && !billing.stripe.enabled ? <Alert status="info" mb="5" borderRadius="lg"><AlertIcon />Your subscription access is managed by your administrator.</Alert> : null}
-      {billing && restrictedMachines(billing).length > 0 ? <Alert status="error" mb="5" borderRadius="lg"><AlertIcon />Product changes are off for {restrictedMachines(billing).map(billingMachineName).join(", ")}. Sales, promo codes, free mode, door unlock and support keep working.</Alert> : null}
+      {billing && restrictedMachines(billing).length > 0 ? <Alert status="error" mb="5" borderRadius="lg"><AlertIcon />New products can not be added for {restrictedMachines(billing).map(billingMachineName).join(", ")}. Editing existing products, switching them on or off, sales, promo codes, free mode, door unlock and support keep working.</Alert> : null}
       {!billing && !error ? <Text py="8">Loading billing…</Text> : null}
       {billing ? <>
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing="4" mb="8">

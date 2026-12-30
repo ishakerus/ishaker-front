@@ -240,6 +240,7 @@ export function MachineCellsSection({
       Pick<CellDraft, "productId" | "isActive" | "amount_kg" | "max_amount_kg">
     >,
   ) => {
+    if (patch.productId !== undefined && patch.productId !== target.productId && restriction.machineRestricted(machineId)) return;
     setCells((current) => {
       return current.map((cell) =>
         cell === target

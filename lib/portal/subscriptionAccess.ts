@@ -4,13 +4,13 @@ import { restrictionMessage } from "./machineAccess";
 import type { ClientBilling } from "../../types/billing";
 import { requestStrapiRestAsService } from "../../services/server/strapiClient";
 import { getMachineCells } from "../../services/server/machineCells";
-import { getPortalSessionFromApiRequest, readPortalJwt } from "./auth";
-import { isSharedAdminPortalToken } from "./adminAccess";
+import { getPortalSessionFromApiRequest } from "./auth";
 
 type Target = { kind: "machine" | "line" | "product"; id: string } | { kind: "library" };
 
-// A restriction covers the assortment only: products, product lines, tastes,
-// brands and the product in a container. Everything else stays available.
+// A restriction stops new products: creating or deleting products, product lines,
+// tastes and brands, and a different product in a container. Editing an existing
+// product, switching it on or off and refills stay available.
 export function subscriptionWriteTarget(method: string, rawPath: string): Target | null {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return null;
   let path = rawPath;
@@ -18,6 +18,7 @@ export function subscriptionWriteTarget(method: string, rawPath: string): Target
   try { path = decodeURIComponent(rawPath); } catch { /* Next rejects malformed paths itself. */ }
   const cells = path.match(/^\/api\/portal\/machines\/(\d+)\/cells$/);
   if (cells) return { kind: "machine", id: cells[1] };
+  if (["PUT", "PATCH"].includes(method)) return null;
   const line = path.match(/^\/api\/portal\/product-lines\/(\d+)(?:\/|$)/);
   if (line) return { kind: "line", id: line[1] };
   const product = path.match(/^\/api\/portal\/products\/(\d+)$/);
@@ -25,26 +26,28 @@ export function subscriptionWriteTarget(method: string, rawPath: string): Target
   return /^\/api\/portal\/(?:product-lines|tastes|brands)(?:\/|$)/.test(path) ? { kind: "library" } : null;
 }
 
-type SavedCell = { id: string | number; position: number; isActive?: boolean | null; product?: { id: string | number } | null };
+type SavedCell = { id: string | number; position: number; product?: { id: string | number } | null };
 
-// Containers are saved together with their remaining amounts. A refill stays
-// available: only a different product or an on/off switch changes the assortment.
-export function isRefillOnly(assignments: unknown, cells: SavedCell[]) {
+// Containers are saved all together: product, on/off switch and remaining amount.
+// Only a different product counts as a new one.
+export function keepsProducts(assignments: unknown, cells: SavedCell[]) {
   if (!Array.isArray(assignments)) return false;
   const saved = new Map(cells.map((cell) => [Number(cell.id), cell]));
   return assignments.every((row) => {
     if (!row || typeof row !== "object") return false;
     if (row.cellId === null || row.cellId === undefined) return row.productId === null;
     const cell = saved.get(Number(row.cellId));
-    return Boolean(cell) && Number(row.productId || 0) === Number(cell!.product?.id || 0) && row.isActive === Boolean(cell!.isActive);
+    return Boolean(cell) && Number(row.productId || 0) === Number(cell!.product?.id || 0);
   }) && cells.every((cell) => assignments.some((row) => Number(row.position) === cell.position));
 }
 
+// Applies to an admin inside the client portal too. To make such a change, an
+// admin first gives the machine access in Subscriptions.
 export async function guardSubscriptionWrite(req: NextApiRequest, res: NextApiResponse) {
   const target = subscriptionWriteTarget(req.method || "", (req.url || "").split("?")[0]);
   if (!target) return false;
   const session = await getPortalSessionFromApiRequest(req);
-  if (!session || session.access !== "client" || !session.client.id || session.support || isSharedAdminPortalToken(readPortalJwt(req.headers.cookie))) return false;
+  if (!session || session.access !== "client" || !session.client.id) return false;
   try {
     const billing = await requestStrapiRestAsService<ClientBilling>(`/api/client-billing/${session.client.id}`);
     const restricted = restrictedMachines(billing);
@@ -58,7 +61,7 @@ export async function guardSubscriptionWrite(req: NextApiRequest, res: NextApiRe
       cause = restricted.find((sub) => ids.has(String(sub.machine_id))) || null;
     }
     if (!cause) return false;
-    if (target.kind === "machine" && req.method === "PUT" && isRefillOnly(req.body?.assignments, await getMachineCells(target.id))) return false;
+    if (target.kind === "machine" && req.method === "PUT" && keepsProducts(req.body?.assignments, await getMachineCells(target.id))) return false;
     res.status(402).json({
       error: "subscription_required", billing_url: "/billing", payable: cause.access!.status === "restricted" && cause.access!.reason === "invoice",
       message: restrictionMessage(billingMachineName(cause), cause.access!),

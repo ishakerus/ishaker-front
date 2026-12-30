@@ -2,7 +2,7 @@ import { Box, Button, Collapse, Flex, Heading, HStack, SimpleGrid, Text } from "
 import { useEffect, useState } from "react";
 import { AccessBadge } from "../admin/AccessBadge";
 import { SubscriptionBadge } from "../admin/SubscriptionBadge";
-import { accessDate, isRestricted, restrictionMessage } from "../../lib/portal/machineAccess";
+import { accessDate, isRestricted, restrictionMessage, upcomingRestriction } from "../../lib/portal/machineAccess";
 import { billingMachineName } from "../../lib/portal/subscriptionPolicy";
 import { configuredMachinePlans, machinePlanRenewal } from "../../lib/portal/billingPresentation";
 import type { BillingSubscription } from "../../types/billing";
@@ -20,16 +20,17 @@ function MachinePlan({ sub, now }: { sub: BillingSubscription; now: number }) {
   const paid = Boolean(until && Date.parse(until) > now);
   const url = safePaymentUrl(sub.payment_url);
   const access = sub.access;
+  const upcoming = upcomingRestriction(billingMachineName(sub), access, now);
   const notice = !access ? null
     : isRestricted(access) ? restrictionMessage(billingMachineName(sub), access, now)
-    : access.status === "payment_due" ? `Everything works. ${access.reason === "invoice" ? "Pay" : "Renew"} by ${accessDate(access.restrict_at!)} to keep product changes on.`
+    : upcoming ? `Everything works for now. ${upcoming}`
     : access.status === "extended" ? `Full access until ${accessDate(access.until!)}.`
     : access.status === "unlimited" ? "Full access with no end date." : null;
   return <Box p="5" bg="whiteAlpha.50" borderRadius="xl" border="1px solid" borderColor="whiteAlpha.200">
     <Flex justify="space-between" align="start" gap="3" mb="3"><Box minW="0"><Heading size="sm" overflowWrap="anywhere">{billingMachineName(sub)}</Heading><Text fontSize="sm" mt="2" color="whiteAlpha.600">{sub.machine_type || "Machine"}{sub.machine_serial_number ? ` · S/N ${sub.machine_serial_number}` : ""}</Text></Box>{access ? <AccessBadge access={access} flexShrink={0} /> : null}</Flex>
     <Text fontSize="2xl" fontWeight="bold" my="3">{sub.monthly_price_cents === null ? "Price pending" : `${money(sub.monthly_price_cents)} / 30 days`}</Text>
     <SubscriptionBadge colorScheme={renewal.color} description={renewal.description}>{renewal.label}</SubscriptionBadge>
-    {notice ? <Text mt="3" fontWeight="600" color={access && isRestricted(access) ? "red.200" : access?.status === "payment_due" ? "orange.200" : undefined}>{notice}</Text> : null}
+    {notice ? <Text mt="3" fontWeight="600" color={access && isRestricted(access) ? "red.200" : upcoming ? "orange.200" : undefined}>{notice}</Text> : null}
     <Box mt="3" p="3" borderRadius="lg" bg={paid ? "green.900" : "whiteAlpha.100"}><Text fontSize="xs" color="whiteAlpha.600">{sub.access_source === "admin" ? "Access until" : "Paid until"}</Text><Text fontWeight="semibold" mt="1">{until ? date(until) : "No payment recorded"}</Text></Box>
     {sub.stripe_current_period_end ? <Text fontSize="xs" color="whiteAlpha.600" mt="2">Billing period ends {date(sub.stripe_current_period_end)}. This is separate from the paid-through date.</Text> : null}
     {sub.stripe_resume_at ? <Text fontSize="sm" mt="3" color="whiteAlpha.700">Renewal resumes {date(sub.stripe_resume_at)}.</Text> : sub.stripe_status === "scheduled" ? <Text fontSize="sm" mt="3" color="whiteAlpha.700">Starts {date(sub.starts_at)}.</Text> : sub.stripe_cancel_at_period_end ? <Text fontSize="sm" mt="3" color="whiteAlpha.700">Automatic renewal is off.{url ? " The existing invoice is still payable." : ""}</Text> : null}

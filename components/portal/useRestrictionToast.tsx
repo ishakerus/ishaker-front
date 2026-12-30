@@ -37,12 +37,12 @@ export function useRestrictionToast() {
       /** True when a product line is used by a restricted machine. Shows the reason. */
       lineRestricted: (machines: Array<{ id: string | number }> = []) => Boolean(latest && explain(restrictedLibrary(latest)
         || restrictedMachines(latest).find((sub) => machines.some((machine) => String(machine.id) === String(sub.machine_id))))),
-      /** True when this machine's containers cannot be changed. Shows the reason. */
+      /** True when this machine cannot get a different product. Shows the reason. */
       machineRestricted: (id: string | number) => Boolean(latest && explain(restrictedMachines(latest).find((sub) => String(sub.machine_id) === String(id)))),
       /** True when the server refused a write because of the subscription. Shows the reason. */
       refused: (payload: { error?: string; message?: string; payable?: boolean } | null | undefined) => {
         if (payload?.error !== "subscription_required") return false;
-        show(payload.message || "Product changes are off for this machine.", Boolean(payload.payable));
+        show(payload.message || "New products can not be added for this machine.", Boolean(payload.payable));
         return true;
       },
     };

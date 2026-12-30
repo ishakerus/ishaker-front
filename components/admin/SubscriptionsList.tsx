@@ -2,7 +2,7 @@ import { Alert, AlertIcon, Box, Button, Collapse, Flex, Heading, HStack, Icon, I
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { useMemo, useState } from "react";
-import { FiChevronDown, FiLock } from "react-icons/fi";
+import { FiChevronDown, FiFileText, FiLock, FiLogIn } from "react-icons/fi";
 import { capitalizeName } from "../../lib/formatName";
 import { countMachines, monthlyRevenue, visibleClients, type OverviewClient, type OverviewFilter, type OverviewMachine } from "../../lib/admin/subscriptionOverview";
 import { subscriptionClientHref } from "../../lib/admin/subscriptions";
@@ -10,6 +10,7 @@ import { ACCESS_ORDER, ACCESS_STATUSES, accessLabel, usd } from "../../lib/porta
 import { AdminShell } from "./AdminShell";
 import { MachineAccessRow } from "./MachineAccessRow";
 import { MachineTypeIcon } from "./MachineTypeIcon";
+import { useOpenCabinet } from "./useOpenCabinet";
 import { useSubscriptionOverview } from "./useSubscriptionOverview";
 
 // @ts-expect-error -- Next resolves the extensionless TSX source import.
@@ -29,6 +30,7 @@ function Money({ paid, owed, big = false }: { paid: number; owed: number; big?: 
 
 function ClientRow({ client, onSaved }: { client: OverviewClient; onSaved: (machine: OverviewMachine) => void }) {
   const [open, setOpen] = useState(false);
+  const { opening, openCabinet } = useOpenCabinet();
   const panel = `subscription-client-${client.id}`;
   return <Box as="li" bg="bg.900" border="1px solid" borderColor="whiteAlpha.100" borderRadius="lg" listStyleType="none">
     <Flex as="button" type="button" w="full" textAlign="left" align="center" gap="3" px="4" py="3" flexWrap={{ base: "wrap", md: "nowrap" }} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)} borderRadius="lg" _hover={{ bg: "whiteAlpha.50" }}>
@@ -47,10 +49,13 @@ function ClientRow({ client, onSaved }: { client: OverviewClient; onSaved: (mach
       <Money paid={client.paid_cents} owed={client.owed_cents} />
     </Flex>
     <Collapse in={open} animateOpacity unmountOnExit>
-      <Box id={panel} px="4" pb="4">
-        {client.machines.map((machine) => <MachineAccessRow key={machine.id} machine={machine} onSaved={onSaved} />)}
-        <Button as={NextLink} href={subscriptionClientHref(client.id)} size="sm" variant="outline" mt="3">Plans and invoices</Button>
-      </Box>
+      <Flex id={panel} px="4" pb={{ base: 4, lg: 1 }} columnGap="3" direction={{ base: "column", lg: "row" }}>
+        <Box flex="1" minW="0">{client.machines.map((machine) => <MachineAccessRow key={machine.id} machine={machine} onSaved={onSaved} />)}</Box>
+        <HStack spacing="2" h={{ lg: "78px" }} pt={{ base: 3, lg: 0 }} alignSelf="flex-start" flexShrink={0}>
+          {client.machines.length ? <Button size="sm" variant="outline" leftIcon={<FiLogIn />} isLoading={opening !== null} loadingText="Opening" onClick={() => void openCabinet(client.machines[0].id)}>Client portal</Button> : null}
+          <Button as={NextLink} href={subscriptionClientHref(client.id)} size="sm" variant="outline" leftIcon={<FiFileText />}>Plans and invoices</Button>
+        </HStack>
+      </Flex>
     </Collapse>
   </Box>;
 }

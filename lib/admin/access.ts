@@ -24,7 +24,10 @@ const runSupportRequest = async (handler: NextApiHandler, req: NextApiRequest, r
     catch { return res.status(503).json({ error: "support_audit_unavailable" }); }
   }
   try {
-    return await supportContext.run({ ...admin, portalSession }, () => handler(req, res));
+    return await supportContext.run({ ...admin, portalSession }, async () => {
+      if (scope === "portal" && await guardSubscriptionWrite(req, res)) return;
+      return handler(req, res);
+    });
   } finally {
     if (mutation) {
       await recordSupportAudit(admin, { event: "write_result", ...audit, status: res.statusCode }).catch(() => {
