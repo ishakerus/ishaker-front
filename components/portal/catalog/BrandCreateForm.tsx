@@ -4,9 +4,11 @@ import NextLink from "next/link";
 import { useRouter } from "next/router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { validateCatalogFile } from "../../../lib/portal/catalogAssets";
+import { useRestrictionToast } from "../useRestrictionToast";
 
 export function BrandCreateForm() {
   const router = useRouter();
+  const restriction = useRestrictionToast();
   const [name, setName] = useState("");
   const [logo, setLogo] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -23,6 +25,7 @@ export function BrandCreateForm() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!logo || name.trim().length < 2) return;
+    if (restriction.libraryRestricted()) return;
     const form = event.currentTarget;
     setIsSubmitting(true);
     setMessage("");
@@ -40,6 +43,7 @@ export function BrandCreateForm() {
         body: JSON.stringify({ name, logo: { name: logo.name, type: logo.type, data } }),
       });
       const payload = await response.json();
+      if (restriction.refused(payload)) return;
       if (!response.ok) throw new Error(payload?.message || "Brand creation failed.");
       setName("");
       setLogo(null);

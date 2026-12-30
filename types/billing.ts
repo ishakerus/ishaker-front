@@ -14,9 +14,24 @@ export type BillingInvoice = {
   payment_url: string | null;
 };
 
+export type AccessStatus = "active" | "payment_due" | "restricted" | "unlimited" | "extended" | "blocked";
+
+export type MachineAccess = {
+  mode: "auto" | "manual";
+  status: AccessStatus;
+  auto_status: "active" | "payment_due" | "restricted";
+  reason: "invoice" | "expired" | null;
+  since: string | null;
+  restrict_at: string | null;
+  until: string | null;
+  owed_cents: number;
+  payment_url: string | null;
+};
+
 export type BillingSubscription = {
   machine_id: number;
-  restrictions_enabled?: boolean;
+  access?: MachineAccess;
+  machine_nickname?: string | null;
   machine_title: string | null;
   machine_serial_number?: string | null;
   plan_configured?: boolean;
@@ -38,12 +53,12 @@ export type BillingSubscription = {
   stripe_status: string | null;
   payment_status: string | null;
   status: string;
-  notification_color: "orange" | "red" | null;
 };
 
 export type ClientBilling = {
   account_charges?: AccountCharge[];
-  restrictions_enabled?: boolean;
+  /** False inside a support cabinet, where product changes are never refused. */
+  restrictions_enforced?: boolean;
   client_id: number;
   currency: string;
   as_of: string;

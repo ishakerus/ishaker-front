@@ -33,9 +33,8 @@ test("client day counts use the admin's complete-day calculation and color thres
   assert.equal(remaining?.color, "green");
 });
 
-test("exempt machines show unrestricted access even when unpaid or not enrolled", () => {
-  for (const sub of [machine({ restrictions_enabled: false, stripe_status: "past_due" }), machine({ restrictions_enabled: false, subscription_id: null, plan_configured: false })]) {
-    assert.equal(machinePlanRenewal(sub).label, "Unrestricted access");
-    assert.equal(configuredMachinePlans([sub]).length, 1);
-  }
+test("a machine with manual access is listed even without a plan", () => {
+  const sub = machine({ subscription_id: null, plan_configured: false, access: { mode: "manual", status: "unlimited" } as BillingSubscription["access"] });
+  assert.equal(configuredMachinePlans([sub]).length, 1);
+  assert.equal(configuredMachinePlans([{ ...sub, access: undefined }]).length, 0);
 });

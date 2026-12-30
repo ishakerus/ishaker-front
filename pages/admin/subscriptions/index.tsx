@@ -1,7 +1,7 @@
 import type { GetServerSideProps } from "next";
 import { requireAdminSession } from "../../../lib/admin/auth";
 import { subscriptionClientHref } from "../../../lib/admin/subscriptions";
-export { default } from "../../../components/admin/AdminSubscriptionsPage";
+export { default } from "../../../components/admin/SubscriptionsList";
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const auth = await requireAdminSession(context);

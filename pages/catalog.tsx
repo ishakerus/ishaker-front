@@ -23,6 +23,7 @@ import {
   SPLASH_FADE_MS,
   useSplashAnimation,
 } from "../components/home/Splash";
+import { useRestrictionToast } from "../components/portal/useRestrictionToast";
 import { BrandCreateForm } from "../components/portal/catalog/BrandCreateForm";
 import { CatalogCollections } from "../components/portal/catalog/CatalogCollections";
 import { addCatalogVisibilityFilters, validateCatalogFile } from "../lib/portal/catalogAssets";
@@ -119,6 +120,7 @@ export default function CatalogPage({
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const router = useRouter();
+  const restriction = useRestrictionToast();
   const mainSelection = useRef(0);
   const ingredientSelection = useRef(0);
   useEffect(() => {
@@ -152,6 +154,7 @@ export default function CatalogPage({
 
   const generateSplash = async () => {
     if (name.trim().length < 2 || !splashId || elements.length !== 5) return;
+    if (restriction.libraryRestricted()) return;
 
     setIsGenerating(true);
     setMessage("");
@@ -183,6 +186,7 @@ export default function CatalogPage({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!main || !circleId || !splashId || generatedFrames.length !== 20) return;
+    if (restriction.libraryRestricted()) return;
 
     // Grab the form node before the first await: React nulls
     // event.currentTarget once the handler returns.
@@ -205,6 +209,7 @@ export default function CatalogPage({
         }),
       });
       const payload = await response.json();
+      if (restriction.refused(payload)) return;
       if (!response.ok)
         throw new Error(payload?.message || "Submission failed.");
 

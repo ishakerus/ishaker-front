@@ -18,6 +18,7 @@ import type { PortalCup, PortalProduct } from "../../../types/portal";
 import { DeleteProductDialog } from "./DeleteProductDialog";
 import { Box3D } from "../../../styles/theme/custom";
 import { useCustomDialog } from "../../shared/CustomDialog";
+import { useRestrictionToast } from "../useRestrictionToast";
 
 type ProductCardProps = {
   product: PortalProduct;
@@ -31,6 +32,7 @@ export function ProductCard({
   defaultCup,
 }: ProductCardProps) {
   const router = useRouter();
+  const restriction = useRestrictionToast();
   const { showAlert } = useCustomDialog();
   const deleteDialog = useDisclosure();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -76,6 +78,10 @@ export function ProductCard({
         },
       );
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsActive(previousIsActive);
+        return;
+      }
       if (!response.ok) {
         throw new Error(
           payload?.message || "Product status could not be updated.",
@@ -104,6 +110,11 @@ export function ProductCard({
         { method: "DELETE" },
       );
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsDeleting(false);
+        deleteDialog.onClose();
+        return;
+      }
       if (!response.ok) {
         throw new Error(payload?.message || "Product could not be deleted.");
       }

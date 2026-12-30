@@ -13,6 +13,7 @@ import { capitalizeName } from "../../../lib/formatName";
 import { getSmallestMediaUrl } from "../../../lib/portal/media";
 import type { PortalProduct, PortalProductLine } from "../../../types/portal";
 import { useCustomDialog } from "../../shared/CustomDialog";
+import { useRestrictionToast } from "../useRestrictionToast";
 
 export function OrphanProductCard({
   product,
@@ -22,6 +23,7 @@ export function OrphanProductCard({
   productLines: PortalProductLine[];
 }) {
   const router = useRouter();
+  const restriction = useRestrictionToast();
   const { showAlert, showConfirm } = useCustomDialog();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isAttaching, setIsAttaching] = useState(false);
@@ -42,6 +44,10 @@ export function OrphanProductCard({
         method: "DELETE",
       });
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsDeleting(false);
+        return;
+      }
       if (!response.ok) {
         throw new Error(payload?.message || "Product could not be deleted.");
       }
@@ -69,6 +75,10 @@ export function OrphanProductCard({
         body: JSON.stringify({ productLineId }),
       });
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsAttaching(false);
+        return;
+      }
       if (!response.ok) {
         throw new Error(payload?.message || "Product could not be attached.");
       }

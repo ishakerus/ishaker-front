@@ -39,6 +39,7 @@ import { CupSelector } from "./CupSelector";
 import { ProductLineForm } from "./ProductLineForm";
 import { type SearchableImageOption } from "./SearchableImageSelect";
 import { PortalShell } from "../PortalShell";
+import { useRestrictionToast } from "../useRestrictionToast";
 import { getMediaUrl } from "../../../lib/portal/media";
 import { capitalizeName } from "../../../lib/formatName";
 import type {
@@ -122,6 +123,7 @@ export function NewProductLinePage({
 }: NewProductLinePageProps) {
   const router = useRouter();
   const toast = useToast();
+  const restriction = useRestrictionToast();
   const isEditing = Boolean(productLine?.id);
   const isStaffTemplate = Boolean(
     isEditing &&
@@ -328,6 +330,7 @@ export function NewProductLinePage({
           setServerDuplicate(payload.existingProductLine);
           return false;
         }
+        if (restriction.refused(payload)) return false;
 
         if (!response.ok) {
           throw new Error(

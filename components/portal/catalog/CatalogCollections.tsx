@@ -3,19 +3,23 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 import { canManageCatalogAsset } from "../../../lib/portal/catalogAssets";
 import { getSmallestMediaUrl } from "../../../lib/portal/media";
+import { useRestrictionToast } from "../useRestrictionToast";
 import type { PortalBrand, PortalTaste } from "../../../types/portal";
 
 type Props = { tastes: PortalTaste[]; brands: PortalBrand[]; clientId: string | number };
 export function CatalogCollections({ tastes, brands, clientId }: Props) {
   const router = useRouter();
+  const restriction = useRestrictionToast();
   const [deleting, setDeleting] = useState("");
   const [message, setMessage] = useState("");
   const remove = async (collection: "tastes" | "brands", id: string | number) => {
+    if (restriction.libraryRestricted()) return;
     setDeleting(`${collection}/${id}`);
     setMessage("");
     try {
       const response = await fetch(`/api/portal/${collection}/${id}`, { method: "DELETE" });
       const payload = await response.json();
+      if (restriction.refused(payload)) return;
       if (!response.ok) throw new Error(payload?.message || "Deletion failed.");
       await router.replace(router.asPath, undefined, { scroll: false });
     } catch (error) { setMessage(error instanceof Error ? error.message : "Deletion failed."); }

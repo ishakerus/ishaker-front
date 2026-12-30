@@ -24,6 +24,7 @@ test("repeated owner changes preserve container products and allow the new owner
   t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     assert.equal((init?.headers as Record<string, string>).Authorization, "Bearer operator-token");
+    if (url.pathname.startsWith("/api/client-billing/")) return Response.json({ subscriptions: [] });
     if (url.pathname === "/api/machines/159") {
       return Response.json({ data: { id: 159, client: owner === null ? null : { id: owner } } });
     }

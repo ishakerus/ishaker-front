@@ -30,6 +30,7 @@ import { ProductCard } from "./ProductCard";
 import { Box3D } from "../../../styles/theme/custom";
 import { IoMdAdd } from "react-icons/io";
 import { useCustomDialog } from "../../shared/CustomDialog";
+import { useRestrictionToast } from "../useRestrictionToast";
 
 type ProductLineCardProps = {
   productLine: PortalProductLine;
@@ -41,6 +42,10 @@ export function ProductLineCard({
   onAddProduct,
 }: ProductLineCardProps) {
   const router = useRouter();
+  const restriction = useRestrictionToast();
+  const addProduct = () => {
+    if (!restriction.lineRestricted(productLine.machines)) onAddProduct();
+  };
   const { showAlert } = useCustomDialog();
   const deleteDialog = useDisclosure();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -69,6 +74,10 @@ export function ProductLineCard({
         },
       );
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsActive(previousIsActive);
+        return;
+      }
       if (!response.ok) {
         throw new Error(
           payload?.message || "Product line status could not be updated.",
@@ -99,6 +108,11 @@ export function ProductLineCard({
         },
       );
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) {
+        setIsDeleting(false);
+        deleteDialog.onClose();
+        return;
+      }
       if (!response.ok) {
         throw new Error(
           payload?.message || "Product line could not be deleted.",
@@ -243,7 +257,7 @@ export function ProductLineCard({
                     display="flex"
                     justifyContent="center"
                     alignItems="center"
-                    onClick={onAddProduct}
+                    onClick={addProduct}
                     _hover={{
                       bg: "rgba(101,223,92,.07)",
                       borderColor: "#65df5c",
@@ -262,7 +276,7 @@ export function ProductLineCard({
               base: "flex",
               xl: isFull || productCount === 0 ? "flex" : "none",
             }}
-            onClick={onAddProduct}
+            onClick={addProduct}
             variant="ghost"
             w="full"
             h="52px"

@@ -1,50 +1,20 @@
-import type { ClientBilling } from "../../types/billing";
+import type { BillingSubscription, ClientBilling } from "../../types/billing";
+import { isRestricted } from "./machineAccess";
 
-export function applyBillingRestrictionSettings(
-  billing: ClientBilling,
-): ClientBilling {
-  return {
-    ...billing,
-    subscriptions: billing.subscriptions.map((sub) => {
-      const enabled =
-        billing.restrictions_enabled === false
-          ? false
-          : sub.restrictions_enabled;
-      return {
-        ...sub,
-        restrictions_enabled: enabled,
-        notification_color: enabled === false ? null : sub.notification_color,
-      };
-    }),
-  };
+export const billingMachineName = (sub: Pick<BillingSubscription, "machine_id" | "machine_nickname" | "machine_title" | "machine_serial_number">) =>
+  sub.machine_nickname || sub.machine_title || sub.machine_serial_number || `Machine #${sub.machine_id}`;
+
+export const restrictedMachines = (billing: Pick<ClientBilling, "subscriptions">) =>
+  billing.subscriptions.filter((sub) => isRestricted(sub.access));
+
+// The product library is shared by all machines of a client, so adding to it
+// stops only when no machine is left that may use the new product.
+export function restrictedLibrary(billing: Pick<ClientBilling, "subscriptions">) {
+  const restricted = restrictedMachines(billing);
+  return restricted.length && restricted.length === billing.subscriptions.length ? restricted[0] : null;
 }
 
-export function blockedSubscriptionMachines(billing: ClientBilling) {
-  if (billing.restrictions_enabled === false) return [];
-  return billing.subscriptions
-    .filter(
-      (sub) =>
-        sub.restrictions_enabled !== false &&
-        !["active", "orange", "red"].includes(sub.status),
-    )
-    .map((sub) => String(sub.machine_id));
-}
-
-export function canManageProductLibrary(billing: ClientBilling) {
-  const blocked = new Set(blockedSubscriptionMachines(billing));
-  return billing.restrictions_enabled === false || billing.subscriptions.some((sub) => !blocked.has(String(sub.machine_id)));
-}
-
-export function subscriptionBillingWarning(
-  billing: Pick<ClientBilling, "subscriptions" | "restrictions_enabled">,
-): "orange" | "red" | null {
-  if (billing.restrictions_enabled === false) return null;
-  const colors = billing.subscriptions
-    .filter((sub) => sub.restrictions_enabled !== false)
-    .map((sub) => sub.notification_color);
-  return colors.includes("red")
-    ? "red"
-    : colors.includes("orange")
-      ? "orange"
-      : null;
+export function subscriptionBillingWarning(billing: Pick<ClientBilling, "subscriptions">): "orange" | "red" | null {
+  if (restrictedMachines(billing).length) return "red";
+  return billing.subscriptions.some((sub) => sub.access?.status === "payment_due") ? "orange" : null;
 }

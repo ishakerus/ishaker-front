@@ -43,6 +43,7 @@ import { MachineConsumptionSection } from "../machines/MachineConsumptionSection
 import { MachineNameEditor } from "../machines/MachineNameEditor";
 import { OrphanProductCard } from "./OrphanProductCard";
 import { ProductLineCard } from "./ProductLineCard";
+import { useRestrictionToast } from "../useRestrictionToast";
 import { getProductLineIcon } from "./NewProductLinePage";
 import { SupportContactBox } from "../../shared/SupportContactBox";
 
@@ -240,7 +241,9 @@ export function ProductLinesPage({
     );
   };
 
+  const restriction = useRestrictionToast();
   const startNewProduct = () => {
+    if (restriction.libraryRestricted()) return;
     if (!productLineOptions.length) {
       void router.push("/product-lines/new");
       return;

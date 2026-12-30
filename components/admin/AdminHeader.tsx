@@ -32,6 +32,8 @@ const adminLinks = [
 
 export function AdminHeader({ title = "Client machines" }: { title?: string }) {
   const [unresolvedTickets, setUnresolvedTickets] = useState(0);
+  const [subscriptionAlerts, setSubscriptionAlerts] = useState(0);
+  const badges: Record<string, number> = { "/admin/tickets": unresolvedTickets, "/admin/subscriptions": subscriptionAlerts };
 
   useEffect(() => {
     const loadTicketCount = async () => {
@@ -52,6 +54,18 @@ export function AdminHeader({ title = "Client machines" }: { title?: string }) {
       window.removeEventListener("tickets-updated", refresh);
       window.clearInterval(interval);
     };
+  }, []);
+
+  useEffect(() => {
+    const refresh = async () => {
+      const response = await fetch("/api/admin/subscriptions/overview?count=1", { cache: "no-store" }).catch(() => null);
+      const payload = await response?.json().catch(() => null);
+      if (response?.ok) setSubscriptionAlerts(Number(payload?.count || 0));
+    };
+    void refresh();
+    window.addEventListener("subscriptions-updated", refresh);
+    const interval = window.setInterval(refresh, 300_000);
+    return () => { window.removeEventListener("subscriptions-updated", refresh); window.clearInterval(interval); };
   }, []);
 
   const logout = async () => {
@@ -77,7 +91,7 @@ export function AdminHeader({ title = "Client machines" }: { title?: string }) {
         justify="space-between"
         gap={4}
       >
-        <Box minW="0">
+        <Box minW="0" maxW={{ lg: "40%" }} flexShrink={{ lg: 0 }}>
           <Text
             fontSize={{ base: "xs", md: "sm" }}
             color="acid.300"
@@ -105,7 +119,7 @@ export function AdminHeader({ title = "Client machines" }: { title?: string }) {
           {adminLinks.map(([href, label]) => (
             <Button key={href} as={Link} href={href} size="sm" variant="ghost">
               {label}
-              {href === "/admin/tickets" && unresolvedTickets > 0 ? (
+              {badges[href] > 0 ? (
                 <Badge
                   ml="2"
                   colorScheme="red"
@@ -113,7 +127,7 @@ export function AdminHeader({ title = "Client machines" }: { title?: string }) {
                   minW="5"
                   textAlign="center"
                 >
-                  {unresolvedTickets}
+                  {badges[href]}
                 </Badge>
               ) : null}
             </Button>
@@ -160,9 +174,9 @@ export function AdminHeader({ title = "Client machines" }: { title?: string }) {
                 _focus={{ bg: "whiteAlpha.100" }}
               >
                 {label}
-                {href === "/admin/tickets" && unresolvedTickets > 0 ? (
+                {badges[href] > 0 ? (
                   <Badge ml="auto" colorScheme="red" borderRadius="full">
-                    {unresolvedTickets}
+                    {badges[href]}
                   </Badge>
                 ) : null}
               </MenuItem>

@@ -34,6 +34,7 @@ import type {
 } from "../../../../types/portal";
 import type { Currency } from "../../../../types/strapi";
 import { PortalShell } from "../../PortalShell";
+import { useRestrictionToast } from "../../useRestrictionToast";
 import {
   type ProductComponentRow,
   type ProductDosageValue,
@@ -234,6 +235,7 @@ export function NewProductPage({
 }: NewProductPageProps) {
   const router = useRouter();
   const toast = useToast();
+  const restriction = useRestrictionToast();
   const splashDialog = useDisclosure();
   const tasteMainDialog = useDisclosure();
   const availableCups = productLine.base_product_line?.cups?.length
@@ -842,6 +844,7 @@ export function NewProductPage({
         },
       );
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) return;
       if (!response.ok) {
         throw new Error(payload?.message || "Product could not be created.");
       }

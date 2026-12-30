@@ -1,65 +1,72 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { blockedSubscriptionMachines, canManageProductLibrary } from "./subscriptionPolicy";
-export { blockedSubscriptionMachines } from "./subscriptionPolicy";
+import { billingMachineName, restrictedLibrary, restrictedMachines } from "./subscriptionPolicy";
+import { restrictionMessage } from "./machineAccess";
 import type { ClientBilling } from "../../types/billing";
-import type { Client } from "../../types/strapi";
 import { requestStrapiRestAsService } from "../../services/server/strapiClient";
+import { getMachineCells } from "../../services/server/machineCells";
 import { getPortalSessionFromApiRequest, readPortalJwt } from "./auth";
 import { isSharedAdminPortalToken } from "./adminAccess";
 
-type Target = { kind: "machine" | "line" | "product" | "promo"; id: string } | { kind: "fleet" | "library" };
+type Target = { kind: "machine" | "line" | "product"; id: string } | { kind: "library" };
 
-export function subscriptionWriteTarget(method: string, path: string, body: any): Target | null {
+// A restriction covers the assortment only: products, product lines, tastes,
+// brands and the product in a container. Everything else stays available.
+export function subscriptionWriteTarget(method: string, rawPath: string): Target | null {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return null;
-  const machine = path.match(/^\/api\/portal\/machines\/(\d+)(?:\/([a-z-]+))?$/);
-  if (machine) {
-    if (["door-key", "inventory"].includes(machine[2])) return null;
-    if (machine[2] === "free-mode" && body?.enabled === false) return null;
-    return { kind: "machine", id: machine[1] };
-  }
+  let path = rawPath;
+  // Next decodes route parameters, so an encoded id must not slip past this check.
+  try { path = decodeURIComponent(rawPath); } catch { /* Next rejects malformed paths itself. */ }
+  const cells = path.match(/^\/api\/portal\/machines\/(\d+)\/cells$/);
+  if (cells) return { kind: "machine", id: cells[1] };
   const line = path.match(/^\/api\/portal\/product-lines\/(\d+)(?:\/|$)/);
   if (line) return { kind: "line", id: line[1] };
   const product = path.match(/^\/api\/portal\/products\/(\d+)$/);
   if (product) return { kind: "product", id: product[1] };
-  const promo = path.match(/^\/api\/portal\/promos\/(\d+)$/);
-  if (promo && method !== "DELETE" && body?.isActive !== false) return { kind: "promo", id: promo[1] };
-  if (path === "/api/portal/promos" && method === "POST") {
-    const machineId = typeof body?.machineId === "string" || typeof body?.machineId === "number" ? String(body.machineId) : "";
-    return /^\d+$/.test(machineId) ? { kind: "machine", id: machineId } : { kind: "fleet" };
-  }
-  if (["/api/portal/product-lines", "/api/portal/product-lines/editor"].includes(path)) return { kind: "library" };
-  if (path === "/api/portal/nayax-settings") return { kind: "fleet" };
-  return null;
+  return /^\/api\/portal\/(?:product-lines|tastes|brands)(?:\/|$)/.test(path) ? { kind: "library" } : null;
 }
 
-export function shouldEnforceSubscriptionRestrictions(client: Pick<Client, "subscription_billing_enabled" | "subscription_restrictions_enabled">) {
-  return client.subscription_billing_enabled === true && client.subscription_restrictions_enabled !== false;
+type SavedCell = { id: string | number; position: number; isActive?: boolean | null; product?: { id: string | number } | null };
+
+// Containers are saved together with their remaining amounts. A refill stays
+// available: only a different product or an on/off switch changes the assortment.
+export function isRefillOnly(assignments: unknown, cells: SavedCell[]) {
+  if (!Array.isArray(assignments)) return false;
+  const saved = new Map(cells.map((cell) => [Number(cell.id), cell]));
+  return assignments.every((row) => {
+    if (!row || typeof row !== "object") return false;
+    if (row.cellId === null || row.cellId === undefined) return row.productId === null;
+    const cell = saved.get(Number(row.cellId));
+    return Boolean(cell) && Number(row.productId || 0) === Number(cell!.product?.id || 0) && row.isActive === Boolean(cell!.isActive);
+  }) && cells.every((cell) => assignments.some((row) => Number(row.position) === cell.position));
 }
 
 export async function guardSubscriptionWrite(req: NextApiRequest, res: NextApiResponse) {
-  const target = subscriptionWriteTarget(req.method || "", (req.url || "").split("?")[0], req.body);
+  const target = subscriptionWriteTarget(req.method || "", (req.url || "").split("?")[0]);
   if (!target) return false;
   const session = await getPortalSessionFromApiRequest(req);
-  if (!session || session.access !== "client" || !shouldEnforceSubscriptionRestrictions(session.client) ||
-      session.support || isSharedAdminPortalToken(readPortalJwt(req.headers.cookie))) return false;
+  if (!session || session.access !== "client" || !session.client.id || session.support || isSharedAdminPortalToken(readPortalJwt(req.headers.cookie))) return false;
   try {
     const billing = await requestStrapiRestAsService<ClientBilling>(`/api/client-billing/${session.client.id}`);
-    const blocked = new Set(blockedSubscriptionMachines(billing));
-    if (!blocked.size) return false;
-    let affected = target.kind === "fleet" || (target.kind === "machine" && blocked.has(target.id));
-    if (target.kind === "library") affected = !canManageProductLibrary(billing);
-    if (target.kind === "line" || target.kind === "product") {
+    const restricted = restrictedMachines(billing);
+    if (!restricted.length) return false;
+    let cause = restrictedLibrary(billing);
+    if (target.kind === "machine") cause = restricted.find((sub) => String(sub.machine_id) === target.id) || null;
+    if (!cause && (target.kind === "line" || target.kind === "product")) {
       const line = target.kind === "line" ? await requestStrapiRestAsService<any>(`/api/product-lines/${target.id}?populate[0]=machines`) :
         (await requestStrapiRestAsService<any>(`/api/products/${target.id}?populate[product_line][populate][0]=machines`)).product_line;
-      affected = (line?.machines || []).some((machine: { id: string | number }) => blocked.has(String(machine.id)));
-    } else if (target.kind === "promo") {
-      const promo = await requestStrapiRestAsService<any>(`/api/promo-codes/${target.id}?populate[0]=machine&populate[1]=client`);
-      affected = String(promo.client?.id) === String(session.client.id) && (!promo.machine || blocked.has(String(promo.machine.id)));
+      const ids = new Set((line?.machines || []).map((machine: { id: string | number }) => String(machine.id)));
+      cause = restricted.find((sub) => ids.has(String(sub.machine_id))) || null;
     }
-    if (!affected) return false;
-    res.status(402).json({ error: "subscription_required", message: "This machine needs a paid subscription before changing its configuration, deploying products, creating promotions, or enabling free mode.", billing_url: "/billing" });
+    if (!cause) return false;
+    if (target.kind === "machine" && req.method === "PUT" && isRefillOnly(req.body?.assignments, await getMachineCells(target.id))) return false;
+    res.status(402).json({
+      error: "subscription_required", billing_url: "/billing", payable: cause.access!.status === "restricted" && cause.access!.reason === "invoice",
+      message: restrictionMessage(billingMachineName(cause), cause.access!),
+    });
     return true;
-  } catch {
+  } catch (error) {
+    // Accounts without client status have no billing and nothing to restrict.
+    if ((error as { status?: number }).status === 403) return false;
     res.status(503).json({ error: "subscription_check_unavailable", message: "Subscription status could not be checked. Please try again." });
     return true;
   }

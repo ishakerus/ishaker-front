@@ -20,7 +20,8 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { NextSeo } from "next-seo";
-import { subscriptionBillingWarning } from "../../lib/portal/subscriptionPolicy";
+import { billingMachineName, restrictedMachines, subscriptionBillingWarning } from "../../lib/portal/subscriptionPolicy";
+import { rememberBilling } from "./useRestrictionToast";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -80,6 +81,7 @@ export function PortalShell({
   const mobileNav = useDisclosure();
   const touchStartX = useRef<number | null>(null);
   const [billingWarning, setBillingWarning] = useState<"orange" | "red" | null>(null);
+  const [restrictedNames, setRestrictedNames] = useState("");
   const showBilling = access === "client";
   const [accountInvoiceCount, setAccountInvoiceCount] = useState(0);
   const visibleNavItems =
@@ -97,7 +99,10 @@ export function PortalShell({
         if (!response.ok) return;
         const data = await response.json();
         if (alive) setAccountInvoiceCount((data.account_charges || []).filter((charge: { outstanding_cents: number }) => charge.outstanding_cents > 0).length);
-        if (alive) setBillingWarning(subscriptionBillingWarning({ ...data, subscriptions: data.subscriptions || [] }));
+        const billing = { ...data, subscriptions: data.subscriptions || [] };
+        rememberBilling(data.restrictions_enforced ? billing : null);
+        if (alive) setBillingWarning(subscriptionBillingWarning(billing));
+        if (alive) setRestrictedNames(restrictedMachines(billing).map(billingMachineName).join(", "));
       } catch { /* Billing warnings must not prevent portal access. */ }
     };
     void refresh();
@@ -125,6 +130,7 @@ export function PortalShell({
 
   const handleLogout = async () => {
     await fetch("/api/portal/logout", { method: "POST" });
+    rememberBilling(null);
     router.replace("/login");
   };
 
@@ -434,7 +440,7 @@ export function PortalShell({
               {headerAction ? <Box flexShrink={0}>{headerAction}</Box> : null}
             </Flex>
             <Box order="2">
-              {billingWarning && router.pathname !== "/billing" ? <Alert status={billingWarning === "red" ? "error" : "warning"} mb="5" borderRadius="lg"><AlertIcon /><Text>Your machine subscription needs attention. <Link href="/billing">View billing and payment options</Link>.</Text></Alert> : null}
+              {billingWarning && router.pathname !== "/billing" ? <Alert status={billingWarning === "red" ? "error" : "warning"} mb="5" borderRadius="lg"><AlertIcon /><Text>{billingWarning === "red" ? `Product changes are off for ${restrictedNames}.` : "A subscription payment is due. Product changes turn off 7 days after the invoice date."} <Link href="/billing" style={{ textDecoration: "underline" }}>Open billing</Link></Text></Alert> : null}
               {accountInvoiceCount > 0 && router.pathname !== "/billing" ? <Alert status="warning" mb="5" borderRadius="lg"><AlertIcon /><Text>{accountInvoiceCount} unpaid account {accountInvoiceCount === 1 ? "invoice" : "invoices"}. <Link href="/billing#account-invoices">View and pay</Link>. Your access is unaffected.</Text></Alert> : null}
               {children}
             </Box>

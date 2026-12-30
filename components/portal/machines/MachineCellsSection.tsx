@@ -47,6 +47,7 @@ import { getSharedSyrupCapacity } from "../../../lib/portal/syrupVolume";
 import { CONTAINER_WIDTH } from "../product-lines/PowderContainer";
 import { MachineMixesSection } from "./MachineMixesSection";
 import { useCustomDialog } from "../../shared/CustomDialog";
+import { useRestrictionToast } from "../useRestrictionToast";
 
 type MachineCellsSectionProps = {
   machineId: string | number;
@@ -177,6 +178,7 @@ export function MachineCellsSection({
   onCellsSaved,
 }: MachineCellsSectionProps) {
   const toast = useToast();
+  const restriction = useRestrictionToast();
   const { showConfirm } = useCustomDialog();
   const [cells, setCells] = useState(() =>
     buildDrafts(initialCells, containerCount, syrupContainerCount),
@@ -362,6 +364,7 @@ export function MachineCellsSection({
         }),
       });
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) return;
       if (!response.ok) {
         throw new Error(
           payload?.message || "Container assignments could not be saved.",
@@ -411,6 +414,7 @@ export function MachineCellsSection({
 
   const deleteInvalidCell = async (cell: CellDraft) => {
     if (cell.id === null) return;
+    if (restriction.machineRestricted(machineId)) return;
     const confirmed = await showConfirm({
       title: "Delete duplicate assignment?",
       message: `Delete the duplicate assignment for container ${cell.position}? This cannot be undone.`,
@@ -428,6 +432,7 @@ export function MachineCellsSection({
         body: JSON.stringify({ cellId: cell.id }),
       });
       const payload = await response.json().catch(() => null);
+      if (restriction.refused(payload)) return;
       if (!response.ok) {
         throw new Error(
           payload?.message || "The duplicate assignment could not be deleted.",
